@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smart Notes & Secure PDF 🔒</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+<style>
+:root{
+  --bg: linear-gradient(135deg,#667eea,#764ba2);
+  --glass: rgba(255,255,255,0.12);
+  --shadow: 0 8px 32px rgba(31,38,135,0.37);
+  --neon:#0ff;
+  --neon-accent:#ff00ff;
+  --text:#fff;
+}
+body{
+  margin:0; font-family:'Segoe UI',sans-serif;
+  background: var(--bg); color: var(--text);
+  display:flex; justify-content:center; align-items:center;
+  height:100vh; overflow:hidden;
+  transition:0.3s;
+}
+body.dark{background:#111; color:#eee;}
+.app{
+  width:95%; max-width:480px; height:90%;
+  background: var(--glass); backdrop-filter:blur(20px); border-radius:25px;
+  box-shadow:var(--shadow); padding:20px; display:flex;
+  flex-direction:column; align-items:center; transition:0.3s;
+}
+h2{text-align:center; margin-bottom:20px; color: var(--neon); text-shadow:0 0 10px var(--neon);}
+.screen{flex:1; display:none; flex-direction:column; width:100%; transition:0.3s;}
+.screen.active{display:flex;}
+input, textarea{
+  padding:10px; border-radius:12px; border:none; margin:8px 0;
+  font-size:14px; width:100%; background: rgba(255,255,255,0.05); color:#fff;
+}
+body.dark input, body.dark textarea{background: rgba(255,255,255,0.1); color:#eee;}
+button{
+  padding:10px; border:none; border-radius:12px;
+  background: linear-gradient(45deg,var(--neon),var(--neon-accent));
+  color:#000; font-weight:bold; cursor:pointer; margin:5px;
+  box-shadow:0 0 10px var(--neon); transition:0.3s;
+}
+button:hover{transform:scale(1.05); box-shadow:0 0 20px var(--neon-accent);}
+.note, .pdf-item{
+  background: var(--glass); backdrop-filter: blur(10px);
+  border-radius:15px; padding:12px; margin:8px 0; position:relative;
+  box-shadow:0 0 15px var(--neon); transition:0.3s, transform 0.3s;
+  cursor:pointer;
+}
+.note:hover, .pdf-item:hover{transform: rotateY(5deg) scale(1.02); box-shadow:0 0 25px var(--neon-accent);}
+.note-date, .pdf-date{font-size:12px; opacity:0.8; margin-top:5px; display:block; text-align:right;}
+.delete{position:absolute; top:8px; right:8px; background:red;border-radius:50%;border:none;width:24px;height:24px;color:#fff;font-size:12px;cursor:pointer;}
+#notesList, #pdfList{flex:1; overflow-y:auto; margin-top:10px;}
+.search-bar{margin-bottom:10px;}
+.toggle-theme{position:absolute; top:15px; right:15px;}
+.logout{
+  position:absolute; top:15px; left:15px;
+  padding:8px 12px; border:none; border-radius:12px;
+  background: linear-gradient(45deg,#ff4b5c,#ff7676);
+  color:#fff; font-weight:bold; cursor:pointer;
+  box-shadow:0 0 10px #ff4b5c; transition:0.3s;
+}
+.logout:hover{transform:scale(1.05); box-shadow:0 0 20px #ff7676;}
+.menu-buttons{display:flex; justify-content:center; gap:10px;}
+iframe{width:100%; height:300px; border-radius:12px; border:none; margin-top:8px; display:none;}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Setup Screen -->
+  <div class="screen" id="setupScreen">
+    <h2>🛡️ Setup Password & Passkey</h2>
+    <input type="password" id="setupPass" placeholder="Create Password">
+    <input type="text" id="setupKey" placeholder="Create Passkey">
+    <button onclick="setupUser()">Setup</button>
+  </div>
+
+  <!-- Login Screen -->
+  <div class="screen" id="loginScreen">
+    <h2>🔒 Enter Password</h2>
+    <input type="password" id="loginPass" placeholder="Password">
+    <button onclick="login()">Login</button>
+    <button onclick="showForgot()">Forgot Password?</button>
+  </div>
+
+  <!-- Forgot Password Screen -->
+  <div class="screen" id="forgotScreen">
+    <h2>🔑 Enter Passkey</h2>
+    <input type="text" id="forgotKey" placeholder="Passkey">
+    <button onclick="verifyPasskey()">Verify</button>
+  </div>
+
+  <!-- Reset Password Screen -->
+  <div class="screen" id="resetScreen">
+    <h2>🔄 Set New Password</h2>
+    <input type="password" id="newPass" placeholder="New Password">
+    <button onclick="resetPassword()">Reset Password</button>
+  </div>
+
+  <!-- Menu Screen -->
+  <div class="screen" id="menuScreen">
+    <h2>Choose Option</h2>
+    <div class="menu-buttons">
+      <button onclick="showScreen('notesScreen'); loadNotes();">📒 Notes</button>
+      <button onclick="showScreen('pdfScreen'); loadPDFs();">📁 Secure PDFs</button>
+    </div>
+  </div>
+
+  <!-- Notes Screen -->
+  <div class="screen" id="notesScreen">
+    <h2>📒 Smart Notes</h2>
+    <input type="text" id="searchNotes" class="search-bar" placeholder="Search notes..." oninput="loadNotes()">
+    <textarea id="noteInput" rows="3" placeholder="Write or speak your note..."></textarea>
+    <button onclick="addNote()">➕ Add Note</button>
+    <button onclick="startVoiceNotes()">🎤 Voice Input</button>
+    <button onclick="showScreen('menuScreen')">⬅️ Back</button>
+    <div id="notesList"></div>
+  </div>
+
+  <!-- Secure PDF Locker -->
+  <div class="screen" id="pdfScreen">
+    <h2>📁 Secure PDFs</h2>
+    <input type="text" id="searchPDFs" class="search-bar" placeholder="Search PDFs..." oninput="loadPDFs()">
+    <input type="file" id="pdfFile" accept="application/pdf">
+    <button onclick="addPDF()">➕ Add PDF</button>
+    <button onclick="showScreen('menuScreen')">⬅️ Back</button>
+    <div id="pdfList"></div>
+    <iframe id="pdfViewer"></iframe>
+  </div>
+
+  <button class="logout" onclick="logout()">🚪 Logout</button>
+  <button class="toggle-theme" onclick="toggleTheme()">🌙 Toggle Theme</button>
+</div>
+
+<script>
+// AES & Password
+function encrypt(text){ return CryptoJS.AES.encrypt(text, 'secretkey123').toString(); }
+function decrypt(text){ return CryptoJS.AES.decrypt(text,'secretkey123').toString(CryptoJS.enc.Utf8); }
+function validPassword(p){ return /[A-Z]/.test(p)&&/[a-z]/.test(p)&&/[0-9]/.test(p)&&/[!@#$%^&*]/.test(p); }
+
+// Setup/Login
+function setupUser(){
+  let p=document.getElementById('setupPass').value;
+  let k=document.getElementById('setupKey').value.trim();
+  if(!p||!k){alert("Fill both fields!"); return;}
+  if(!validPassword(p)){alert("Password must have 1 upper,1 lower,1 digit,1 special"); return;}
+  let data={pass:encrypt(p), key:k, history:[encrypt(p)]};
+  localStorage.setItem('userData',JSON.stringify(data));
+  alert("✅ Setup Complete!"); showScreen('loginScreen');
+}
+function showScreen(id){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+window.onload = ()=>{
+  if(!localStorage.getItem('userData')) showScreen('setupScreen');
+  else showScreen('loginScreen');
+}
+function login(){
+  let pass=document.getElementById('loginPass').value;
+  let data=JSON.parse(localStorage.getItem('userData'));
+  if(decrypt(data.pass)===pass){ showScreen('menuScreen'); }
+  else alert("❌ Wrong password!");
+}
+function showForgot(){ showScreen('forgotScreen'); }
+function verifyPasskey(){
+  let key=document.getElementById('forgotKey').value.trim();
+  let data=JSON.parse(localStorage.getItem('userData'));
+  if(key===data.key){ showScreen('resetScreen'); }
+  else alert("❌ Wrong Passkey!");
+}
+function resetPassword(){
+  let newP=document.getElementById('newPass').value;
+  if(!validPassword(newP)){ alert("Password must have 1 upper,1 lower,1 digit,1 special"); return; }
+  let data=JSON.parse(localStorage.getItem('userData'));
+  let decryptedHistory = data.history.map(x=>decrypt(x));
+  if(decryptedHistory.includes(newP)){ alert("❌ Cannot use last 5 passwords"); return; }
+  data.pass=encrypt(newP); data.history.push(encrypt(newP));
+  if(data.history.length>5) data.history.shift();
+  localStorage.setItem('userData',JSON.stringify(data));
+  alert("✅ Password Reset!"); showScreen('loginScreen');
+}
+
+// Notes
+function addNote(){
+  let text=document.getElementById('noteInput').value.trim();
+  if(!text) return;
+  let notes=JSON.parse(localStorage.getItem('notes')||"[]");
+  notes.push({text,date:new Date().toLocaleString()});
+  localStorage.setItem('notes',JSON.stringify(notes));
+  document.getElementById('noteInput').value="";
+  loadNotes();
+}
+function loadNotes(){
+  let notes=JSON.parse(localStorage.getItem('notes')||"[]");
+  let search=document.getElementById('searchNotes').value.toLowerCase();
+  let list=document.getElementById('notesList'); list.innerHTML="";
+  notes.filter(n=>n.text.toLowerCase().includes(search)||n.date.includes(search))
+       .forEach((n,i)=>{
+    let div=document.createElement('div'); div.className="note";
+    div.innerHTML=`<p>${n.text}</p><span class="note-date">${n.date}</span>
+    <button class="delete" onclick="deleteNote(${i})">x</button>`;
+    list.appendChild(div);
+  });
+}
+function deleteNote(i){
+  let notes=JSON.parse(localStorage.getItem('notes')||"[]");
+  notes.splice(i,1); localStorage.setItem('notes',JSON.stringify(notes)); loadNotes();
+}
+function startVoiceNotes(){
+  if(!('webkitSpeechRecognition' in window)){ alert("Voice not supported!"); return; }
+  let recog=new webkitSpeechRecognition(); recog.lang="en-IN";
+  recog.onresult=e=>{ document.getElementById("noteInput").value=e.results[0][0].transcript; };
+  recog.start();
+}
+
+// ---------------- IndexedDB + PDF ----------------
+let db, viewer = document.getElementById('pdfViewer');
+let openPDFId = null;
+let request = indexedDB.open("securePDFsDB",1);
+request.onupgradeneeded = function(e){
+  db = e.target.result;
+  if(!db.objectStoreNames.contains("pdfs")){
+    db.createObjectStore("pdfs",{keyPath:"id",autoIncrement:true});
+  }
+}
+request.onsuccess = function(e){ db = e.target.result; loadPDFs(); }
+request.onerror = function(e){ console.error("DB error",e); }
+
+function addPDF(){
+  let fileInput = document.getElementById('pdfFile');
+  if(fileInput.files.length === 0){ alert("Select a PDF!"); return; }
+  let file = fileInput.files[0];
+  let reader = new FileReader();
+  reader.onload = function(e){
+    let arr = new Uint8Array(e.target.result);
+    let b64 = arrayBufferToBase64(arr);
+    let enc = encrypt(b64);
+    let tx = db.transaction("pdfs","readwrite");
+    let store = tx.objectStore("pdfs");
+    store.add({name:file.name, content:enc, date:new Date().toLocaleString()});
+    tx.oncomplete = ()=>{ fileInput.value=""; loadPDFs(); }
+  }
+  reader.readAsArrayBuffer(file);
+}
+function arrayBufferToBase64(buffer){
+  let binary = '';
+  let bytes = new Uint8Array(buffer);
+  let len = bytes.byteLength;
+  for (let i = 0; i < len; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary);
+}
+function base64ToArrayBuffer(b64){
+  let binary = atob(b64);
+  let len = binary.length;
+  let buffer = new Uint8Array(len);
+  for (let i = 0; i < len; i++) buffer[i] = binary.charCodeAt(i);
+  return buffer;
+}
+function loadPDFs(){
+  if(!db) return;
+  let tx = db.transaction("pdfs","readonly");
+  let store = tx.objectStore("pdfs");
+  let request = store.getAll();
+  request.onsuccess = function(){
+    let data = request.result;
+    let search=document.getElementById('searchPDFs').value.toLowerCase();
+    let listDiv=document.getElementById('pdfList'); listDiv.innerHTML="";
+    data.filter(d=>d.name.toLowerCase().includes(search)||d.date.includes(search))
+        .forEach(d=>{
+      let div=document.createElement('div'); div.className="pdf-item";
+      div.innerHTML=`<strong>${d.name}</strong>
+        <span class="pdf-date">${d.date}</span>
+        <button class="delete" onclick="deletePDF(${d.id})">x</button>`;
+      div.onclick = function(e){
+        if(e.target.tagName==="BUTTON") return; // skip delete button
+        if(openPDFId===d.id){ viewer.style.display='none'; openPDFId=null; }
+        else{
+          let dec = decrypt(d.content);
+          let arr = base64ToArrayBuffer(dec);
+          let blob = new Blob([arr],{type:'application/pdf'});
+          let url = URL.createObjectURL(blob);
+          viewer.src = url; viewer.style.display='block';
+          openPDFId=d.id;
+        }
+      }
+      listDiv.appendChild(div);
+    });
+  }
+}
+function deletePDF(id){
+  let tx = db.transaction("pdfs","readwrite");
+  let store = tx.objectStore("pdfs");
+  store.delete(id);
+  tx.oncomplete = ()=>{ if(openPDFId===id){ viewer.style.display='none'; openPDFId=null; } loadPDFs(); }
+}
+
+// Logout
+function logout(){
+  showScreen('loginScreen');
+  document.getElementById('loginPass').value="";
+  if(openPDFId){ 
+    document.getElementById('pdfViewer').style.display='none'; 
+    openPDFId=null;
+  }
+}
+
+// Theme toggle
+function toggleTheme(){ document.body.classList.toggle('dark'); }
+</script>
+</body>
+</html>
