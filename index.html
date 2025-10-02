@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Smart Notes & Secure PDF 🔒</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
 <style>
@@ -18,28 +18,28 @@ body{
   margin:0; font-family:'Segoe UI',sans-serif;
   background: var(--bg); color: var(--text);
   display:flex; justify-content:center; align-items:center;
-  height:100vh; overflow:hidden;
-  transition:0.3s;
+  height:100vh; overflow:hidden; transition:0.3s;
 }
 body.dark{background:#111; color:#eee;}
 .app{
-  width:95%; max-width:480px; height:90%;
+  width:95%; max-width:480px; height:92vh;
   background: var(--glass); backdrop-filter:blur(20px); border-radius:25px;
-  box-shadow:var(--shadow); padding:20px; display:flex;
+  box-shadow:var(--shadow); padding:15px; display:flex;
   flex-direction:column; align-items:center; transition:0.3s;
+  overflow:hidden;
 }
-h2{text-align:center; margin-bottom:20px; color: var(--neon); text-shadow:0 0 10px var(--neon);}
-.screen{flex:1; display:none; flex-direction:column; width:100%; transition:0.3s;}
+h2{text-align:center; margin-bottom:15px; color: var(--neon); text-shadow:0 0 10px var(--neon);}
+.screen{flex:1; display:none; flex-direction:column; width:100%; transition:0.3s; overflow-y:auto;}
 .screen.active{display:flex;}
 input, textarea{
-  padding:10px; border-radius:12px; border:none; margin:8px 0;
+  padding:10px; border-radius:12px; border:none; margin:6px 0;
   font-size:14px; width:100%; background: rgba(255,255,255,0.05); color:#fff;
 }
 body.dark input, body.dark textarea{background: rgba(255,255,255,0.1); color:#eee;}
 button{
   padding:10px; border:none; border-radius:12px;
   background: linear-gradient(45deg,var(--neon),var(--neon-accent));
-  color:#000; font-weight:bold; cursor:pointer; margin:5px;
+  color:#000; font-weight:bold; cursor:pointer; margin:5px 0;
   box-shadow:0 0 10px var(--neon); transition:0.3s;
 }
 button:hover{transform:scale(1.05); box-shadow:0 0 20px var(--neon-accent);}
@@ -57,14 +57,27 @@ button:hover{transform:scale(1.05); box-shadow:0 0 20px var(--neon-accent);}
 .toggle-theme{position:absolute; top:15px; right:15px;}
 .logout{
   position:absolute; top:15px; left:15px;
-  padding:8px 12px; border:none; border-radius:12px;
+  padding:6px 10px; border:none; border-radius:12px;
   background: linear-gradient(45deg,#ff4b5c,#ff7676);
   color:#fff; font-weight:bold; cursor:pointer;
   box-shadow:0 0 10px #ff4b5c; transition:0.3s;
 }
 .logout:hover{transform:scale(1.05); box-shadow:0 0 20px #ff7676;}
-.menu-buttons{display:flex; justify-content:center; gap:10px;}
-iframe{width:100%; height:300px; border-radius:12px; border:none; margin-top:8px; display:none;}
+.menu-buttons{display:flex; justify-content:center; gap:10px; flex-wrap:wrap;}
+iframe{width:100%; height:50vh; border-radius:12px; border:none; margin-top:8px; display:none;}
+
+/* 📱 Mobile Responsive */
+@media(max-width:600px){
+  .app{width:100%; height:100vh; border-radius:0; padding:12px;}
+  h2{font-size:18px;}
+  button{font-size:14px; padding:8px;}
+  input, textarea{font-size:13px;}
+  iframe{height:45vh;}
+}
+@media(max-height:500px){
+  .app{height:100%; overflow:auto;}
+  iframe{height:40vh;}
+}
 </style>
 </head>
 <body>
@@ -132,11 +145,11 @@ iframe{width:100%; height:300px; border-radius:12px; border:none; margin-top:8px
   </div>
 
   <button class="logout" onclick="logout()">🚪 Logout</button>
-  <button class="toggle-theme" onclick="toggleTheme()">🌙 Toggle Theme</button>
+  <button class="toggle-theme" onclick="toggleTheme()">🌙</button>
 </div>
 
 <script>
-// AES & Password
+// Encryption
 function encrypt(text){ return CryptoJS.AES.encrypt(text, 'secretkey123').toString(); }
 function decrypt(text){ return CryptoJS.AES.decrypt(text,'secretkey123').toString(CryptoJS.enc.Utf8); }
 function validPassword(p){ return /[A-Z]/.test(p)&&/[a-z]/.test(p)&&/[0-9]/.test(p)&&/[!@#$%^&*]/.test(p); }
@@ -217,7 +230,7 @@ function startVoiceNotes(){
   recog.start();
 }
 
-// ---------------- IndexedDB + PDF ----------------
+// IndexedDB + PDF
 let db, viewer = document.getElementById('pdfViewer');
 let openPDFId = null;
 let request = indexedDB.open("securePDFsDB",1);
@@ -276,7 +289,7 @@ function loadPDFs(){
         <span class="pdf-date">${d.date}</span>
         <button class="delete" onclick="deletePDF(${d.id})">x</button>`;
       div.onclick = function(e){
-        if(e.target.tagName==="BUTTON") return; // skip delete button
+        if(e.target.tagName==="BUTTON") return;
         if(openPDFId===d.id){ viewer.style.display='none'; openPDFId=null; }
         else{
           let dec = decrypt(d.content);
@@ -302,10 +315,7 @@ function deletePDF(id){
 function logout(){
   showScreen('loginScreen');
   document.getElementById('loginPass').value="";
-  if(openPDFId){ 
-    document.getElementById('pdfViewer').style.display='none'; 
-    openPDFId=null;
-  }
+  if(openPDFId){ viewer.style.display='none'; openPDFId=null; }
 }
 
 // Theme toggle
